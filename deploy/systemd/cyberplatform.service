@@ -1,0 +1,114 @@
+# /etc/systemd/system/cyberplatform.service
+#
+# systemd unit for the cyberplatform FastAPI application.
+#
+# Installation:
+#   sudo cp deploy/systemd/cyberplatform.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now cyberplatform
+#
+# Useful commands:
+#   sudo systemctl status cyberplatform
+#   sudo journalctl -u cyberplatform -f
+#   sudo systemctl reload cyberplatform   # graceful restart (SIGHUP)
+#   sudo systemctl restart cyberplatform  # full restart
+#
+# Prerequisites:
+#   - Python virtual environment at /opt/cyberplatform/venv
+#   - Application source at /opt/cyberplatform/app
+#   - Environment file at /etc/cyberplatform/env (mode 0600, owner cyberplatform)
+#   - System user: useradd --system --no-create-home cyberplatform
+#   - Log directory: mkdir -p /var/log/cyberplatform && chown cyberplatform:cyberplatform /var/log/cyberplatform
+
+[Unit]
+Description=Cyberplatform — Security Automation & Integration API
+Documentation=https://github.com/your-org/cyberplatform
+After=network-online.target redis.service
+Wants=network-online.target
+
+[Service]
+# ── Identity ───────────────────────────────────────────────────────────────
+User=cyberplatform
+Group=cyberplatform
+WorkingDirectory=/opt/cyberplatform
+
+# ── Environment ────────────────────────────────────────────────────────────
+# Secrets and config are loaded from this file (not committed to source control).
+EnvironmentFile=/etc/cyberplatform/env
+
+# ── Execution ──────────────────────────────────────────────────────────────
+ExecStart=/opt/cyberplatform/venv/bin/gunicorn \
+    app.main:app \
+    --workers 4 \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --bind 127.0.0.1:8000 \
+    --timeout 120 \
+    --graceful-timeout 30 \
+    --keepalive 5 \
+    --access-logfile /var/log/cyberplatform/access.log \
+    --error-logfile /var/log/cyberplatform/error.log \
+    --log-level info \
+    --capture-output \
+    --forwarded-allow-ips="127.0.0.1"
+
+# Graceful reload on SIGHUP (zero-downtime config reload).
+ExecReload=/bin/kill -s HUP $MAINPID
+
+# ── Process management ─────────────────────────────────────────────────────
+Type=notify
+NotifyAccess=all
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Auto-restart on failure with exponential backoff.
+Restart=on-failure
+RestartSec=5
+StartLimitInterval=60
+StartLimitBurst=3
+
+# ── Hardening ──────────────────────────────────────────────────────────────
+# Prevent privilege escalation.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+
+# Allow writes only to the log directory.
+ReadWritePaths=/var/log/cyberplatform
+
+# Restrict system calls to those actually needed by a Python HTTP service.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+# Prevent writing to kernel logs.
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+
+# Lock down /proc and /sys.
+ProtectProc=invisible
+ProcSubset=pid
+
+# Restrict address families (inet for HTTP, unix for local sockets).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Disable unnecessary capabilities.
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# ── Resource limits ────────────────────────────────────────────────────────
+LimitNOFILE=65536
+LimitNPROC=512
+
+# Memory limit — adjust based on your host capacity.
+# MemoryMax=2G
+
+# ── Logging ────────────────────────────────────────────────────────────────
+StandardOutput=append:/var/log/cyberplatform/stdout.log
+StandardError=append:/var/log/cyberplatform/stderr.log
+SyslogIdentifier=cyberplatform
+
+[Install]
+WantedBy=multi-user.target

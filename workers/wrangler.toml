@@ -1,0 +1,77 @@
+# wrangler.toml — Cloudflare Workers deployment configuration
+# Documentation: https://developers.cloudflare.com/workers/wrangler/configuration/
+#
+# IMPORTANT: Replace all placeholder values before deploying.
+# Use `wrangler secret put <NAME>` to store secrets — never commit secrets here.
+
+name = "cyberplatform-gateway"
+main = "workers/cloudflare_worker.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# Account — replace with your Cloudflare account ID
+# Found at: https://dash.cloudflare.com → right sidebar
+account_id = "REPLACE_WITH_YOUR_CLOUDFLARE_ACCOUNT_ID"
+
+# ---------------------------------------------------------------------------
+# Production environment
+# ---------------------------------------------------------------------------
+[env.production]
+name = "cyberplatform-gateway-production"
+routes = [
+  # Route patterns that this Worker intercepts.
+  # Replace with your actual domain.
+  { pattern = "api.example.com/*", zone_name = "example.com" },
+]
+
+[env.production.vars]
+BACKEND_URL = "https://backend.internal.example.com"
+ENVIRONMENT = "production"
+BOT_SCORE_THRESHOLD = "30"
+
+# Secrets for production (set via `wrangler secret put` — NOT here):
+#   wrangler secret put WEBHOOK_SECRET --env production
+
+# ---------------------------------------------------------------------------
+# Staging environment
+# ---------------------------------------------------------------------------
+[env.staging]
+name = "cyberplatform-gateway-staging"
+routes = [
+  { pattern = "api-staging.example.com/*", zone_name = "example.com" },
+]
+
+[env.staging.vars]
+BACKEND_URL = "https://backend-staging.internal.example.com"
+ENVIRONMENT = "staging"
+BOT_SCORE_THRESHOLD = "10"
+
+# ---------------------------------------------------------------------------
+# Development / local (wrangler dev)
+# ---------------------------------------------------------------------------
+[env.development]
+name = "cyberplatform-gateway-development"
+
+[env.development.vars]
+BACKEND_URL = "http://localhost:8000"
+ENVIRONMENT = "development"
+BOT_SCORE_THRESHOLD = "0"
+
+# ---------------------------------------------------------------------------
+# Build configuration
+# ---------------------------------------------------------------------------
+[build]
+command = ""  # No build step needed for vanilla JS; add if using TypeScript
+
+# ---------------------------------------------------------------------------
+# Observability
+# ---------------------------------------------------------------------------
+[observability]
+enabled = true
+head_sampling_rate = 1  # 100% sampling in all environments
+
+# ---------------------------------------------------------------------------
+# Limits
+# ---------------------------------------------------------------------------
+[limits]
+cpu_ms = 50  # Max CPU time per request in milliseconds
